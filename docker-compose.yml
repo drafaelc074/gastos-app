@@ -51,7 +51,25 @@ services:
 
     depends_on:
       - backend
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gastos-worker
 
+    command: ["python", "-u", "worker.py"]
+
+    env_file:
+      - ./backend/.env.docker
+
+    environment:
+      WORKER_INTERVAL_SECONDS: "60"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
 
 volumes:
   postgres_data:

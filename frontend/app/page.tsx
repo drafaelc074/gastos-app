@@ -8,7 +8,7 @@ import AcoesReceita from "./AcoesReceita";
 import GraficoDespesasCategoria from "./GraficoDespesasCategoria";
 import GraficoEvolucaoMensal from "./GraficoEvolucaoMensal";
 import UsuarioLogado from "./UsuarioLogado";
-
+import Link from "next/link";
 import { BACKEND_URL } from "@/lib/backend";
 
 type Despesa = {
@@ -299,6 +299,14 @@ export default async function Home({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between lg:justify-end">
             <UsuarioLogado usuario={usuario} />
             <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/recorrencias"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-5 py-3 font-semibold text-teal-700 transition hover:bg-teal-100"
+              >
+                <span aria-hidden="true">↻</span>
+                Recorrências
+              </Link>
+
               <NovaReceita />
               <NovaDespesa />
             </div>

@@ -5,6 +5,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
+type Frequencia = "semanal" | "mensal" | "anual";
+
 export default function NovaDespesa() {
   const router = useRouter();
 
@@ -14,6 +16,15 @@ export default function NovaDespesa() {
   const [categoria, setCategoria] = useState("");
   const [data, setData] = useState("");
   const [salvando, setSalvando] = useState(false);
+
+  // Recorrencia
+  const [recorrente, setRecorrente] = useState(false);
+  const [frequencia, setFrequencia] =
+    useState<Frequencia>("mensal");
+  const [semDataFim, setSemDataFim] = useState(true);
+  const [dataFim, setDataFim] = useState("");
+
+  const [erro, setErro] = useState("");
 
   useEffect(() => {
     if (!aberto) return;
@@ -31,44 +42,129 @@ export default function NovaDespesa() {
 
     return () => {
       document.body.style.overflow = overflowAnterior;
-      document.removeEventListener("keydown", fecharComEscape);
+      document.removeEventListener(
+        "keydown",
+        fecharComEscape
+      );
     };
   }, [aberto, salvando]);
 
-  async function salvarDespesa(event: FormEvent<HTMLFormElement>) {
+  function limparFormulario() {
+    setDescricao("");
+    setValor("");
+    setCategoria("");
+    setData("");
+    setRecorrente(false);
+    setFrequencia("mensal");
+    setSemDataFim(true);
+    setDataFim("");
+    setErro("");
+  }
+
+  async function salvarDespesa(
+    event: FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
 
     if (salvando) return;
 
+    setErro("");
+
+    const valorNumerico = Number(
+      valor.replace(",", ".")
+    );
+
+    if (!descricao.trim()) {
+      setErro("Informe a descrição da despesa.");
+      return;
+    }
+
+    if (
+      !Number.isFinite(valorNumerico) ||
+      valorNumerico <= 0
+    ) {
+      setErro("Informe um valor válido.");
+      return;
+    }
+
+    if (!categoria || !data) {
+      setErro("Preencha todos os campos obrigatórios.");
+      return;
+    }
+
+    if (recorrente && !semDataFim) {
+      if (!dataFim || dataFim < data) {
+        setErro(
+          "A data de encerramento deve ser igual ou posterior à data inicial."
+        );
+        return;
+      }
+    }
+
     setSalvando(true);
 
     try {
-      const response = await fetch("/api/despesas", {
+      const endpoint = recorrente
+        ? "/api/recorrencias"
+        : "/api/despesas";
+
+      const payload = recorrente
+        ? {
+            descricao: descricao.trim(),
+            valor: valorNumerico,
+            categoria,
+            tipo: "despesa",
+            frequencia,
+            data_inicio: data,
+            data_fim: semDataFim ? null : dataFim,
+          }
+        : {
+            descricao: descricao.trim(),
+            valor: valorNumerico,
+            categoria,
+            data,
+          };
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          descricao,
-          valor: Number(valor.replace(",", ".")),
-          categoria,
-          data,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
-        throw new Error("Falha ao cadastrar despesa");
+        const resposta = await response
+          .json()
+          .catch(() => null);
+
+        throw new Error(
+          typeof resposta?.detail === "string"
+            ? resposta.detail
+            : "Falha ao cadastrar despesa."
+        );
       }
 
-      setDescricao("");
-      setValor("");
-      setCategoria("");
-      setData("");
+      const eraRecorrente = recorrente;
+
+      limparFormulario();
       setAberto(false);
 
       router.refresh();
-    } catch {
-      alert("Não foi possível cadastrar a despesa.");
+
+      if (eraRecorrente) {
+        alert(
+          "Despesa recorrente cadastrada com sucesso! " +
+          "Os lançamentos serão gerados automaticamente " +
+          "nas datas programadas."
+        );
+      }
+    } catch (error) {
+      setErro(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível cadastrar a despesa."
+      );
     } finally {
       setSalvando(false);
     }
@@ -78,7 +174,10 @@ export default function NovaDespesa() {
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !salvando) {
+        if (
+          event.target === event.currentTarget &&
+          !salvando
+        ) {
           setAberto(false);
         }
       }}
@@ -100,7 +199,7 @@ export default function NovaDespesa() {
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Cadastre um novo gasto.
+                Cadastre um gasto único ou recorrente.
               </p>
             </div>
 
@@ -121,6 +220,15 @@ export default function NovaDespesa() {
           onSubmit={salvarDespesa}
           className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-6 sm:px-7"
         >
+          {erro && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {erro}
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="despesa-descricao"
@@ -132,8 +240,11 @@ export default function NovaDespesa() {
             <input
               id="despesa-descricao"
               required
+              maxLength={255}
               value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
+              onChange={(e) =>
+                setDescricao(e.target.value)
+              }
               className="mt-2 w-full rounded-xl border border-slate-300 p-3 outline-none focus:border-blue-500"
               placeholder="Ex: Supermercado"
             />
@@ -152,7 +263,9 @@ export default function NovaDespesa() {
               required
               inputMode="decimal"
               value={valor}
-              onChange={(e) => setValor(e.target.value)}
+              onChange={(e) =>
+                setValor(e.target.value)
+              }
               className="mt-2 w-full rounded-xl border border-slate-300 p-3 outline-none focus:border-blue-500"
               placeholder="250,50"
             />
@@ -170,7 +283,9 @@ export default function NovaDespesa() {
               id="despesa-categoria"
               required
               value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
+              onChange={(e) =>
+                setCategoria(e.target.value)
+              }
               className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 outline-none focus:border-blue-500"
             >
               <option value="">Selecione</option>
@@ -189,7 +304,7 @@ export default function NovaDespesa() {
               htmlFor="despesa-data"
               className="text-sm font-semibold"
             >
-              Data
+              {recorrente ? "Data inicial" : "Data"}
             </label>
 
             <input
@@ -200,6 +315,118 @@ export default function NovaDespesa() {
               onChange={(e) => setData(e.target.value)}
               className="mt-2 w-full rounded-xl border border-slate-300 p-3 outline-none focus:border-blue-500"
             />
+          </div>
+
+          {/* Configuracao de recorrencia */}
+
+          <div
+            className={`rounded-2xl border p-4 transition ${
+              recorrente
+                ? "border-teal-200 bg-teal-50/60"
+                : "border-slate-200 bg-slate-50"
+            }`}
+          >
+            <label className="flex cursor-pointer items-center justify-between gap-4">
+              <div>
+                <span className="text-sm font-semibold text-slate-900">
+                  Despesa recorrente
+                </span>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Repita este lançamento automaticamente.
+                </p>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={recorrente}
+                onChange={(e) =>
+                  setRecorrente(e.target.checked)
+                }
+                className="peer sr-only"
+              />
+
+              <span className="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-teal-600 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+            </label>
+
+            {recorrente && (
+              <div className="mt-5 space-y-4 border-t border-teal-100 pt-4">
+                <div>
+                  <label className="text-sm font-semibold">
+                    Frequência
+                  </label>
+
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ["semanal", "Semanal"],
+                        ["mensal", "Mensal"],
+                        ["anual", "Anual"],
+                      ] as const
+                    ).map(([opcao, texto]) => (
+                      <button
+                        key={opcao}
+                        type="button"
+                        aria-pressed={frequencia === opcao}
+                        onClick={() =>
+                          setFrequencia(opcao)
+                        }
+                        className={`rounded-xl border px-2 py-3 text-sm font-medium transition ${
+                          frequencia === opcao
+                            ? "border-teal-600 bg-teal-600 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-teal-400"
+                        }`}
+                      >
+                        {texto}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={semDataFim}
+                    onChange={(e) =>
+                      setSemDataFim(e.target.checked)
+                    }
+                    className="h-4 w-4 accent-teal-600"
+                  />
+
+                  Sem data de encerramento
+                </label>
+
+                {!semDataFim && (
+                  <div>
+                    <label
+                      htmlFor="despesa-data-fim"
+                      className="text-sm font-semibold"
+                    >
+                      Data de encerramento
+                    </label>
+
+                    <input
+                      id="despesa-data-fim"
+                      type="date"
+                      required
+                      min={data}
+                      value={dataFim}
+                      onChange={(e) =>
+                        setDataFim(e.target.value)
+                      }
+                      className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 outline-none focus:border-teal-500"
+                    />
+                  </div>
+                )}
+
+                <div className="rounded-xl bg-white/80 p-3 text-xs leading-relaxed text-teal-800">
+                  Os lançamentos serão gerados
+                  automaticamente conforme a frequência
+                  selecionada. Você poderá pausar a
+                  recorrência posteriormente.
+                </div>
+              </div>
+            )}
           </div>
         </form>
 
@@ -219,7 +446,11 @@ export default function NovaDespesa() {
             disabled={salvando}
             className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
           >
-            {salvando ? "Salvando..." : "Salvar despesa"}
+            {salvando
+              ? "Salvando..."
+              : recorrente
+                ? "Criar recorrência"
+                : "Salvar despesa"}
           </button>
         </div>
       </div>
