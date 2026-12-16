@@ -1,15 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from database import engine
-from models import Base
 from routers.despesas import router as despesas_router
 from routers.receitas import router as receitas_router
 from routers.resumo import router as resumo_router
 from routers.usuarios import router as usuarios_router
-
-
-Base.metadata.create_all(bind=engine)
+from routers.recorrencias import router as recorrencias_router
 
 
 app = FastAPI(
@@ -22,6 +17,7 @@ app.include_router(despesas_router)
 app.include_router(receitas_router)
 app.include_router(resumo_router)
 app.include_router(usuarios_router)
+app.include_router(recorrencias_router)
 
 
 app.add_middleware(
