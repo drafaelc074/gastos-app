@@ -54,7 +54,7 @@ jobs:
           echo "Deploying commit: $DEPLOY_SHA"
 
           # Buscar e executar o script do commit aprovado
-          REMOTE_COMMAND="runuser -u ubuntu -- bash -lc 'set -euo pipefail; cd /home/ubuntu/gastos-app; git fetch origin main; git show ${DEPLOY_SHA}:deploy/deploy.sh | bash -s -- ${DEPLOY_SHA}'"
+          REMOTE_COMMAND="runuser -u ubuntu -- bash -lc 'set -euo pipefail; cd /home/ubuntu/gastos-app; git fetch origin main; bash <(git show ${DEPLOY_SHA}:deploy/deploy.sh) ${DEPLOY_SHA} </dev/null'"
 
           PARAMETERS=$(jq -n \
             --arg command "$REMOTE_COMMAND" \

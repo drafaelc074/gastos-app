@@ -104,7 +104,7 @@ if [[ -z "$ALEMBIC_TABLE" ]]; then
   exit 1
 fi
 
-docker compose run --rm --no-deps \
+docker compose run --rm --no-deps -t \
   backend alembic current
 
 
@@ -160,17 +160,17 @@ echo "$BACKUP_FILE"
 
 echo "==> Applying Alembic migrations"
 
-docker compose run --rm --no-deps \
+docker compose run --rm --no-deps -t \
   backend alembic upgrade head
 
 echo "==> Checking migration version"
 
-docker compose run --rm --no-deps \
+docker compose run --rm --no-deps -t \
   backend alembic current
 
 echo "==> Checking database consistency"
 
-docker compose run --rm --no-deps \
+docker compose run --rm --no-deps -t \
   backend alembic check
 
 
